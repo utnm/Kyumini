@@ -138,7 +138,7 @@
 
     canvas.addEventListener('mousedown', startPos); canvas.addEventListener('mouseup', endPos); canvas.addEventListener('mousemove', draw);
     canvas.addEventListener('touchstart', startPos, { passive: false }); canvas.addEventListener('touchend', endPos); canvas.addEventListener('touchmove', draw, { passive: false });
-    function setPenMode(color, el) {
+    f setPenMode(color, el) {
       isBubbleMode = false; canvas.style.cursor = 'crosshair';
       document.getElementById('bubbleModeBtn').classList.remove('mode-active');
       currentColor = color; document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
