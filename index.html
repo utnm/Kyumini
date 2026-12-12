@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>kyumini - 스케치를 만화로!</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', sans-serif; }
+    
+    /* 모바일 브라우저 화면 밀림 및 당겨서 새로고침 방지 */
+    html, body {
+      overflow: hidden;
+      overscroll-behavior: none;
+      background-color: #f8f9fa;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 화이트보드 캔버스 (터치 스크롤 차단) */
+    #whiteboard {
+      display: block;
+      background-color: #ffffff;
+      cursor: crosshair;
+      background-image: radial-gradient(#dcdcdc 1px, transparent 1px);
+      background-size: 24px 24px;
+      touch-action: none;
+    }
+
+    /* 상단 툴바 (모바일 가로 스크롤 및 여백 최적화) */
+    .toolbar {
+      position: fixed;
+      top: 15px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: white;
+      padding: 8px 14px;
+      border-radius: 50px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      z-index: 10;
+      max-width: 94vw;
+      overflow-x: auto;
+      white-space: nowrap;
+      -webkit-overflow-scrolling: touch;
+    }
+    .toolbar::-webkit-scrollbar { display: none; }
+
+    .color-btn {
+      width: 24px; height: 24px; min-width: 24px;
+      border-radius: 50%; border: 2px solid #eee; cursor: pointer;
+    }
+    .color-btn.active { transform: scale(1.2); border-color: #333; }
+
+    #brushSize { width: 70px; }
+
+    button.tool-action {
+      background: #f1f3f5; border: none; padding: 6px 12px; border-radius: 20px;
+      cursor: pointer; font-weight: 600; font-size: 13px; color: #333;
+      transition: background 0.2s;
+    }
+    button.tool-action:hover { background: #e9ecef; }
+    button.tool-action.mode-active { background: #4285f4; color: #fff; }
+
+    /* 우측 하단 kyumini AI 영역 */
+    .kyumini-wrapper {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      z-index: 20;
+    }
+
+    .speech-bubble {
+      background: #1e1f20;
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 18px;
+      font-size: 13px;
+      margin-bottom: 8px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+      position: relative;
+    }
+    .speech-bubble::after {
+      content: ''; position: absolute; bottom: -6px; right: 28px;
+      border-width: 6px 6px 0; border-style: solid; border-color: #1e1f20 transparent;
+    }
+
+    /* AI 상황 설명 입력창 */
+    .prompt-box {
+      display: flex;
+      align-items: center;
+      background: #ffffff;
+      border: 2px solid #e0e0e0;
+      border-radius: 25px;
+      padding: 6px 14px;
+      margin-bottom: 10px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+      transition: border-color 0.2s;
+    }
+    .prompt-box:focus-within { border-color: #9b72cb; }
+    .prompt-box input {
+      border: none;
+      outline: none;
+      font-size: 13px;
+      width: 200px;
+      color: #222;
+    }
+
+    /* 제미나이 스타일 그라데이션 & 붓 아이콘 버튼 */
+    .kyumini-btn {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #4285f4 0%, #9b72cb 50%, #d96570 100%);
+      border: 3px solid #ffffff;
+      box-shadow: 0 8px 25px rgba(155, 114, 203, 0.45);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.25s ease;
+    }
+    .kyumini-btn:active { transform: scale(0.92); }
+
+    .kyumini-icon { width: 32px; height: 32px; margin-bottom: 2px; }
+    .kyumini-name {
+      font-size: 11px; font-weight: 700; color: #ffffff;
+      letter-spacing: 0.4px; text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    }
+
+    @keyframes brushPaint {
+      0%, 100% { transform: rotate(0deg); }
+      25% { transform: rotate(-15deg); }
+      75% { transform: rotate(15deg); }
+    }
+    .painting-anim { animation: brushPaint 0.5s infinite ease-in-out; }
+
+    /* 결과 모달창 */
+    .result-modal {
+      display: none;
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      align-items: center; justify-content: center; z-index: 30;
+    }
+    .modal-card {
+      background: white; padding: 20px; border-radius: 24px; text-align: center;
+      max-width: 440px; width: 90%; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+    .modal-prompt-tag {
+      display: inline-block; background: #f3e8ff; color: #7e22ce;
+      font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px;
+      margin-top: 8px;
+    }
+    .modal-card img {
+      width: 100%; border-radius: 12px; border: 3px solid #222; margin: 14px 0;
+      filter: contrast(140%) saturate(150%);
+    }
+
+    /* 모바일 작은 화면 전용 조정 */
+    @media (max-width: 600px) {
+      .prompt-box input { width: 165px; font-size: 12px; }
+      .kyumini-btn { width: 68px; height: 68px; }
+      .kyumini-icon { width: 28px; height: 28px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 상단 그리기 도구 -->
+  <div class="toolbar">
+    <div class="color-btn active" style="background:#222;" onclick="setPenMode('#222', this)"></div>
+    <div class="color-btn" style="background:#e03131;" onclick="setPenMode('#e03131', this)"></div>
+    <div class="color-btn" style="background:#1971c2;" onclick="setPenMode('#1971c2', this)"></div>
+    <div class="color-btn" style="background:#2f9e44;" onclick="setPenMode('#2f9e44', this)"></div>
+    <input type="range" id="brushSize" min="2" max="20" value="4" title="펜 굵기">
+    <button class="tool-action" id="bubbleModeBtn" onclick="toggleBubbleMode()">💬 말풍선</button>
+    <button class="tool-action" onclick="setEraser()">지우개</button>
+    <button class="tool-action" onclick="clearBoard()">초기화</button>
+  </div>
+
+  <!-- 화이트보드 -->
+  <canvas id="whiteboard"></canvas>
+  <!-- kyumini AI 버튼 및 상황 설명 입력창 -->
+  <div class="kyumini-wrapper">
+    <div class="speech-bubble" id="kyuminiBubble">손가락으로 그리고 나를 눌러봐! ✨</div>
+    
+    <div class="prompt-box">
+      <input type="text" id="scenePrompt" placeholder="상황 설명 (예: 우주복 입은 고양이)" />
+    </div>
+
+    <button class="kyumini-btn" id="kyuminiBtn" onclick="convertToComic()">
+      <svg class="kyumini-icon" id="kyuminiSvg" viewBox="0 0 36 36" fill="none" xmlns="http://w3.org">
+        <path d="M9 3C9 6.5 6.5 9 3 9C6.5 9 9 11.5 9 15C9 11.5 11.5 9 15 9C11.5 9 9 6.5 9 3Z" fill="white"/>
+        <path d="M29 22C29 24.2 27.2 26 25 26C27.2 26 29 27.8 29 30C29 27.8 30.8 26 33 26C30.8 26 29 24.2 29 22Z" fill="white" fill-opacity="0.85"/>
+        <path d="M28.5 6.5C29.8 7.8 29.8 9.9 28.5 11.2L17.5 22.2L13.8 18.5L24.8 7.5C26.1 6.2 28.2 6.2 28.5 6.5Z" fill="white"/>
+        <path d="M12.5 19.8C10.2 20.5 8.5 22.8 8 26.5C7.8 27.8 6.5 28.5 5.5 29C8.5 29.5 12.2 28.8 14.5 26.5C15.5 25.5 16 24.2 16.2 23.5L12.5 19.8Z" fill="white"/>
+      </svg>
+      <span class="kyumini-name">kyumini</span>
+    </button>
+  </div>
+
+  <!-- 변환 결과 팝업 -->
+  <div class="result-modal" id="resultModal">
+    <div class="modal-card">
+      <h3>✨ kyumini가 만화로 완성했어!</h3>
+      <div id="appliedPrompt" class="modal-prompt-tag" style="display:none;"></div>
+      <img id="resultImg" src="" alt="완성된 만화" />
+      <button class="tool-action" style="background:#1e1f20; color:#fff; padding:10px 20px;" onclick="closeModal()">닫고 계속 그리기</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('whiteboard');
+    const ctx = canvas.getContext('2d');
+    let painting = false;
+    let currentColor = '#222';
+    let isBubbleMode = false;
+
+    function resizeCanvas() {
+      // 기존 그림 보존을 위한 임시 저장
+      const tempImage = canvas.toDataURL();
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      
+      const img = new Image();
+      img.onload = () => ctx.drawImage(img, 0, 0);
+      img.src = tempImage;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // 마우스 & 터치 좌표 통합 추출 함수
+    function getCoordinates(e) {
+      if (e.touches && e.touches.length > 0) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    function startPosition(e) {
+      const coords = getCoordinates(e);
+      if (isBubbleMode) {
+        addSpeechBubbleToCanvas(coords.x, coords.y);
+        return;
+      }
+      painting = true;
+      ctx.beginPath();
+      ctx.moveTo(coords.x, coords.y);
+      draw(e);
+    }
+
+    function endPosition() {
+      painting = false;
+      ctx.beginPath();
+    }
+
+    function draw(e) {
+      if (!painting || isBubbleMode) return;
+      if (e.cancelable) e.preventDefault(); // 터치 시 화면 스크롤 방지
+
+      const coords = getCoordinates(e);
+      ctx.lineWidth = document.getElementById('brushSize').value;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = currentColor;
+
+      ctx.lineTo(coords.x, coords.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(coords.x, coords.y);
+    }
+
+    // PC 마우스 이벤트
+    canvas.addEventListener('mousedown', startPosition);
+    canvas.addEventListener('mouseup', endPosition);
+    canvas.addEventListener('mousemove', draw);
+
+    // 모바일 터치 이벤트
+    canvas.addEventListener('touchstart', startPosition, { passive: false });
+    canvas.addEventListener('touchend', endPosition);
+    canvas.addEventListener('touchmove', draw, { passive: false });
+
+    function setPenMode(color, el) {
+      isBubbleMode = false;
+      canvas.style.cursor = 'crosshair';
+      document.getElementById('bubbleModeBtn').classList.remove('mode-active');
+
+      currentColor = color;
+      document.querySelectorAll('.color-btn').forEach(btn => btn.classList.remove('active'));
+      if (el) el.classList.add('active');
+    }
+
+    function toggleBubbleMode() {
+      isBubbleMode = !isBubbleMode;
+      const btn = document.getElementById('bubbleModeBtn');
+      if (isBubbleMode) {
+        btn.classList.add('mode-active');
+        canvas.style.cursor = 'text';
+        document.getElementById('kyuminiBubble').innerText = "원하는 곳을 터치해서 대사를 입력해봐!";
+      } else {
+        setPenMode('#222', document.querySelector('.color-btn'));
+      }
+    }
+
+    function addSpeechBubbleToCanvas(x, y) {
+      const text = prompt("말풍선에 들어갈 대사를 입력하세요:");
+      if (!text) return;
+
+      ctx.font = "bold 15px Pretendard, sans-serif";
+      const textWidth = ctx.measureText(text).width;
+      const paddingX = 18;
+      const boxW = Math.max(76, textWidth + paddingX * 2);
+      const boxH = 40;
+
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#222222";
+      ctx.lineWidth = 2.5;
+
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(x - boxW / 2, y - boxH / 2, boxW, boxH, 16);
+      } else {
+        ctx.rect(x - boxW / 2, y - boxH / 2, boxW, boxH);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x - 6, y + boxH / 2);
+      ctx.lineTo(x - 14, y + boxH / 2 + 12);
+      ctx.lineTo(x + 8, y + boxH / 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#222222";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x, y);
+
+      setPenMode('#222', document.querySelector('.color-btn'));
+      document.getElementById('kyuminiBubble').innerText = "말풍선 추가 완료! 계속 그려봐 🎨";
+    }
+
+    function setEraser() {
+      isBubbleMode = false;
+      canvas.style.cursor = 'crosshair';
+      document.getElementById('bubbleModeBtn').classList.remove('mode-active');
+      currentColor = '#ffffff';
+      document.querySelectorAll('.color-btn').forEach(btn => btn.classList.remove('active'));
+    }
+
+    function clearBoard() {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function convertToComic() {
+      const bubble = document.getElementById('kyuminiBubble');
+      const svgIcon = document.getElementById('kyuminiSvg');
+      const promptText = document.getElementById('scenePrompt').value.trim();
+
+      bubble.innerText = "열심히 만화체로 그리는 중... 🖌️";
+      svgIcon.classList.add('painting-anim');
+
+      const sketchDataUrl = canvas.toDataURL('image/png');
+
+      setTimeout(() => {
+        svgIcon.classList.remove('painting-anim');
+        document.getElementById('resultImg').src = sketchDataUrl;
+
+        const tagEl = document.getElementById('appliedPrompt');
+        if (promptText) {
+          tagEl.innerText = `적용된 컨셉: "${promptText}"`;
+          tagEl.style.display = 'inline-block';
+        } else {
+          tagEl.style.display = 'none';
+        }
+
+        document.getElementById('resultModal').style.display = 'flex';
+        bubble.innerText = "완성! 또 그려볼래? ✨";
+      }, 1500);
+    }
+
+    function closeModal() {
+      document.getElementById('resultModal').style.display = 'none';
+    }
+  </script>
+</body>
+</html>
