@@ -138,7 +138,7 @@
 
     canvas.addEventListener('mousedown', startPos); canvas.addEventListener('mouseup', endPos); canvas.addEventListener('mousemove', draw);
     canvas.addEventListener('touchstart', startPos, { passive: false }); canvas.addEventListener('touchend', endPos); canvas.addEventListener('touchmove', draw, { passive: false });
-    f setPenMode(color, el) {
+    function setPenMode(color, el) {
       isBubbleMode = false; canvas.style.cursor = 'crosshair';
       document.getElementById('bubbleModeBtn').classList.remove('mode-active');
       currentColor = color; document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
@@ -169,21 +169,6 @@
       hasDrawn = false; history = []; saveState();
     }
 
-    async function uploadSketchToTempHost() {
-      const tempCanvas = document.createElement('canvas');
-      tempCanvas.width = 512; tempCanvas.height = 512;
-      const tCtx = tempCanvas.getContext('2d');
-      tCtx.fillStyle = "#ffffff"; tCtx.fillRect(0, 0, 512, 512);
-      tCtx.drawImage(canvas, 0, 0, 512, 512);
-      const blob = await new Promise(r => tempCanvas.toBlob(r, 'image/jpeg', 0.8));
-      const formData = new FormData();
-      formData.append('file', blob, 'sketch.jpg');
-      const uploadHost = "https://" + "tmpfiles.org/api/v1/upload";
-      const res = await fetch(uploadHost, { method: 'POST', body: formData });
-      const data = await res.json();
-      return data.data.url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
-    }
-
     async function convertToComic() {
       const bubble = document.getElementById('kyuminiBubble');
       const svgIcon = document.getElementById('kyuminiSvg');
@@ -200,7 +185,7 @@
       svgIcon.classList.add('painting-anim'); btn.disabled = true;
 
       try {
-        let engPrompt = rawPrompt || "cute character sketch";
+        let engPrompt = rawPrompt || "cute character doodle illustration";
         if (rawPrompt && /[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(rawPrompt)) {
           bubble.innerText = "상황 설명 해석 중... 🧠";
           const transHost = "https://" + "api.mymemory.translated.net/get?q=";
@@ -211,27 +196,12 @@
           }
         }
 
+        bubble.innerText = "AI가 만화체로 그리는 중... (약 5~10초) 🖌️";
         const fullPrompt = engPrompt + ", " + stylePrompts[selectedStyleKey];
         const seed = Math.floor(Math.random() * 100000);
         const imgHost = "https://" + "image.pollinations.ai/prompt/";
-        let imageUrl = "";
-        let modeText = "";
-
-        if (hasDrawn) {
-          bubble.innerText = "그린 스케치를 인식해서 채색하는 중... 🎨";
-          try {
-            const sketchUrl = await uploadSketchToTempHost();
-            imageUrl = imgHost + encodeURIComponent(fullPrompt) + "?width=512&height=512&seed=" + seed + "&nologo=true&model=kontext&image=" + encodeURIComponent(sketchUrl);
-            modeText = "🖌️ 내 스케치 기반 변환 · " + selectedStyleName;
-          } catch (e) {
-            imageUrl = imgHost + encodeURIComponent(fullPrompt) + "?width=512&height=512&seed=" + seed + "&nologo=true";
-            modeText = "📝 텍스트 기반 생성 · " + selectedStyleName;
-          }
-        } else {
-          bubble.innerText = "글 내용을 만화로 그리는 중... ✍️";
-          imageUrl = imgHost + encodeURIComponent(fullPrompt) + "?width=512&height=512&seed=" + seed + "&nologo=true";
-          modeText = "📝 글로 만화 생성 · " + selectedStyleName;
-        }
+        const imageUrl = imgHost + encodeURIComponent(fullPrompt) + "?width=512&height=512&seed=" + seed + "&nologo=true";
+        const modeText = (hasDrawn ? "🖌️ 스케치 아이디어" : "📝 텍스트 설명") + " · " + selectedStyleName;
 
         const imgElement = document.getElementById('resultImg');
         await new Promise((resolve, reject) => {
